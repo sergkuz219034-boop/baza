@@ -1,5 +1,215 @@
 # Focus Group — интерфейс и воронка
 
+## 2026-11-15 — Telegram и предварительный отклик в Focus Group
+
+После выбора вакансии Telegram-бот задаёт ролевые ситуационные вопросы, показывает
+согласие и при включённой политике обработки создаёт минимальную предварительную
+анкету в Focus Group. Личная ссылка из бота ведёт на контактный этап веб-анкеты;
+ответы отображаются в HR-очереди и карточке кандидата после завершения. Запись
+PII в production отключена, пока `FOCUS_GROUP_PRIVACY_URL` не содержит утверждённую
+HTTPS-ссылку; публичный `/api/privacy-policy` тогда сообщает `enabled:false`, а
+форма не принимает отклики. Не включать сбор до предоставления и проверки URL.
+
+Production commits: `84bab0a`, `f9808da`, `b62a58f`, `0ff402d`, `58bc914`,
+`87f5ef8` (единое название «Менеджер по продажам (КЦ)» для формы, бота и новых
+HR-карточек; старое название сохранено как алиас), `54f8966` (конверсия
+предварительного отклика в HR-панели), `d135ba2` (убран текст о политике из
+Telegram onboarding), `f8ed561` (перерисованы фото результатов «Верно»/«Неверно»).
+Проверено 2026-11-15: app healthy; `/api/health` HTTP 200, TTFB 0.174 с;
+Playwright подтвердил, что ссылка `#intake=<UUID>` сохраняет intake ID в
+sessionStorage и очищает hash. При отсутствии policy URL форма остаётся закрытой,
+что ожидаемо. После выравнивания вакансии проверены оба старых названия и код
+роли в production-контейнере; app healthy, public health HTTP 200 (TTFB 1.043 с).
+Evidence: `C:/Users/admin/Desktop/Project/outputs/focus-employment-bot-visuals-20261115/FUNNEL-EVIDENCE.md`.
+
+HR-панель «Кандидаты» показывает количество завершённых предварительных анкет,
+заполненных контактных этапов, общую конверсию и разбивку по вакансии.
+Dashboard ограничивает эти агрегаты ADMIN/CURATOR и отдаёт только счётчики.
+Production query проверена: сейчас пусто, так как при отсутствии утверждённого
+`FOCUS_GROUP_PRIVACY_URL` заявки отключены.
+
+В боте больше не показывается название или ссылка на политику: при включённой
+настройке пользователь видит только просьбу подтвердить согласие перед откликом.
+При выключенной настройке бот сообщает, что отклик временно недоступен, без
+упоминания политики. Изолированный runtime harness проверил оба состояния;
+реальные сообщения кандидатам не отправлялись. Production `/api/privacy-policy`
+всё ещё возвращает `enabled:false`, `url:""`, поэтому сбор персональных данных
+не включён.
+
+Карточки правильного и неправильного ответа заменены на JPEG 1200×675 с
+нарисованными символами галочки и крестика, чтобы устранить пустой глиф. Файлы в
+production: `/static/assets/employment-bot/answer-correct.jpg` и
+`answer-incorrect.jpg`. Commits `f8ed561`, `d135ba2`; проверены JPEG-сигнатуры,
+`py_compile` целевых модулей и production health после пересоздания app:
+container healthy, `/api/health` HTTP 200. Evidence:
+`C:/Users/admin/Desktop/Project/outputs/focus-employment-bot-visuals-20261115/FUNNEL-EVIDENCE.md`.
+
+## 2026-11-15 — роль «Рекрутер»
+
+В Telegram-курсе и Focus Group отображаемое название роли `SOCIAL_ADMIN`
+заменено на «Рекрутер». Внутренний код роли сохранён для совместимости с уже
+созданными профилями и воронкой. Старые названия вакансии принимаются как
+алиасы; существующие обязанности отбора и CRM не менялись. Переименование
+доставлено production образом в рамках выпуска `2521204`; параллельные
+незакоммиченные изменения пользователя в коммит не включались. Проверки:
+`C:/Users/admin/Desktop/Project/outputs/focus-recruiter-rename-20261115/EVIDENCE.md`.
+
+## 2026-11-15 — фото правильного и неправильного ответа
+
+В тесте каждого урока и итоговом экзамене ответы «Верно» и «Неверно» теперь
+показываются отдельными фото с текстом и кнопкой продолжения. Production commit
+`2521204`; целевой smoke подтвердил все четыре маршрута выбора изображения,
+оба файла присутствуют в runtime. App healthy, public health HTTP 200. Evidence:
+`C:/Users/admin/Desktop/Project/outputs/focus-recruiter-rename-20261115/EVIDENCE.md`.
+
+## 2026-11-15 — первичный опрос по выбранной вакансии
+
+`/start` и `/employment` начинают с выбора вакансии, затем бот принимает ФИО и
+задаёт вопросы из ролевого набора `hr_service.ROLE_QUESTIONS`. Ответы и шаг
+анкеты сохраняются рядом с прогрессом курса; миграция таблицы добавляет поля
+совместимо. `/start <код>` для существующего подтверждения аккаунта сохранён.
+Commits `2edf91e`, `f80af39`; три ролевых сценария, миграция и HTML escaping
+проверены, app healthy, public health HTTP 200. Evidence:
+`C:/Users/admin/Desktop/Project/outputs/focus-recruiter-rename-20261115/EVIDENCE.md`.
+
+## 2026-11-15 — ситуационные вопросы первичного отбора
+
+Вместо общего списка yes/no после ФИО теперь по три сценария с вариантами,
+привязанными к работе выбранной роли. Для рекрутера это коммуникация с
+кандидатами и ведение этапов; для оператора — уточнение коммерческой заявки и
+CRM; для менеджера — диагностика, возражение по цене и следующий шаг. Ответы
+сохраняются без автоматической оценки верно/неверно. Production commit
+`c9e6792`, три полных маршрута PASS, app healthy, public health HTTP 200.
+Evidence: `C:/Users/admin/Desktop/Project/outputs/focus-recruiter-rename-20261115/EVIDENCE.md`.
+
+## 2026-11-15 — фото главного меню курса и аватарка бота
+
+Аватар PNG 1024×1024 и SVG-исходник собраны из действующего planet-orbit знака.
+Главное меню бота теперь отправляется с обложкой 1200×900; подпись показывает
+ФИО, вакансию и прогресс, кнопки курса сохранены. Production commit `84bab0a`;
+runtime menu smoke PASS, app healthy, public health HTTP 200. Evidence:
+`C:/Users/admin/Desktop/Project/outputs/focus-employment-bot-visuals-20261115/EVIDENCE.md`.
+
+## 2026-11-15 — `/start` отделён от очередей уведомлений
+
+Подтверждена причина потенциальной задержки: в `app.py` отправка outbox и polling
+Rabota bot выполнялись последовательно перед Focus Group updates; outbox-функции
+удерживают `app.db()` (`BEGIN IMMEDIATE`) во время внешних запросов с timeout
+12–15 с, а чтение состояния использовало ту же write transaction с ожиданием до
+30 с. Выпущены commits `12d7421` и `3ee1686`: employment polling отделён в свой
+поток, `/start` и polling state читаются read-only, offset persistence использует
+50 мс timeout и retry без блокировки poller. Smoke полной ветки `/start` с
+заглушкой Bot API: 20–42 мс; Bot API `getMe` RTT 0.316–0.340 с, health TTFB
+0.168 с; app healthy. Замер реального сообщения из Telegram-клиента после выпуска
+ещё не получен. Runtime log `employment_bot_command_reply` фиксирует фактический
+update age и handler time без chat ID. Evidence и harness:
+`C:/Users/admin/Desktop/Project/outputs/focus-employment-bot-photos-20261115/EVIDENCE.md`.
+
+## 2026-11-15 — исправлена загрузка фото карточек
+
+Пользователь сообщил, что фото не отображаются и бот долго отвечает. Причина в
+живом коде: файл передавался через JSON helper вместо `multipart/form-data`.
+Добавлен multipart sender; новая карточка отправляется до удаления предыдущей.
+Production commit `4c4da1d`, пересоздан только `app`, контейнер healthy.
+Проверены формат payload на runtime-моке, файл изображения 48,884 байта,
+Telegram `getMe` RTT 0.306–0.492 с и public health TTFB 0.244 с. Фактическая
+доставка в Telegram Desktop не подтверждена: UI automation остановилась на
+сигнале активного пользовательского ввода и не том открытом чате. Evidence и
+ручной сценарий проверки: `C:/Users/admin/Desktop/Project/outputs/focus-employment-bot-photos-20261115/EVIDENCE.md`.
+
+## 2026-11-15 — фото для каждой карточки курса трудоустройства
+
+Добавлен набор из 12 тематических изображений, по одному для каждой карточки
+четырёх уроков. Бот отправляет фото с текстом карточки как caption и сохраняет
+inline-кнопки; при листании предыдущее фото-сообщение удаляется и заменяется
+следующей карточкой. Production commit `472cbe0`; py_compile, diff-check, image
+build и наличие 12 изображений в runtime PASS; app healthy, public health ok.
+Точное отображение Telegram-чатом не проверено отправкой реального пользовательского
+сообщения. Evidence: `C:/Users/admin/Desktop/Project/outputs/focus-employment-bot-photos-20261115/EVIDENCE.md`.
+
+## 2026-11-15 — исправлена задержка callback в Telegram-курсе
+
+После жалобы пользователя подтверждён дефект: callback кнопки подтверждался
+Telegram только после редактирования сообщения и сетевого ответа, поэтому
+клиент долго показывал spinner. В worker также стояла дополнительная пауза 5
+секунд между короткими `getUpdates` запросами. `answerCallbackQuery` теперь
+вызывается до обработки кнопки, polling использует timeout 1 секунда, внешняя
+пауза сокращена до 250 мс. Production commit `846cc62`; контейнер app healthy,
+public `/api/health` ok, runtime compile и логи без ошибок. Изменены только
+`app.py` и `focus_training_bot.py`; параллельные незакоммиченные UI/HR-правки
+сохранены. Проверено 2026-11-15. Evidence и rollback: обновлённый файл
+`C:/Users/admin/Desktop/Project/outputs/focus-employment-bot-20261111/EVIDENCE.md`,
+backup `/opt/focus-group/backups/employment-bot-latency-20261115/`.
+
+## 2026-11-11 — Telegram-курс о трудоустройстве
+
+Существующий verification bot Focus Group расширен интерактивным курсом о
+трудоустройстве без второго конкурирующего Bot API consumer. `/start` без
+персонального токена и `/employment` открывают четыре урока: путь кандидата,
+роли, стажировка и оформление сотрудничества. В каждом уроке три карточки и три
+вопроса; итоговый экзамен выбирает восемь вопросов из общего набора, проходной
+результат — 6/8. Прогресс хранится по Telegram chat ID в
+`employment_bot_progress`.
+
+Персональный `/start <token>` для подтверждения аккаунта и команды `/status`,
+`/internship`, `/help` сохранены. Один polling consumer принимает сообщения и
+callback query, чтобы два worker не забирали обновления друг у друга. Production
+commit `1cf5abf`; app healthy, public health `ok`, Bot API commands smoke PASS.
+Бот: `https://t.me/FFocusGroup_BOT`. Проверено 2026-11-11; evidence:
+`C:/Users/admin/Desktop/Project/outputs/focus-employment-bot-20261111/EVIDENCE.md`.
+Rollback: `git revert 1cf5abf`, rebuild/recreate только `app`.
+
+## 2026-11-11 — гравюрный знак-планета
+
+По уточнению пользователя буквенный знак заменён на чистый SVG-планету:
+сферическая сетка и штриховка, двойная орбита, три звезды. Растровых вложений и
+внешних зависимостей нет; light/dark проверены на 390px. Production commit
+`4810132`, app healthy. Evidence:
+`C:/Users/admin/Desktop/Project/outputs/focus-planet-mark-20261111/EVIDENCE.md`.
+
+## 2026-11-11 — новый компактный знак
+
+Дробный знак из четырёх углов и отдельной F заменён на цельную SVG-монограмму:
+скруглённый квадрат с прозрачным вырезом F. На светлой теме знак зелёный, на
+тёмной — белый; геометрия читается на 28–42px. Production commit `8448dbc`, app
+healthy, live browser light/dark без console errors. Evidence:
+`C:/Users/admin/Desktop/Project/outputs/focus-mark-20261111/EVIDENCE.md`.
+
+## 2026-11-11 — единая сетка рабочего интерфейса
+
+После визуального замечания пользователя рабочий экран кандидатов перестроен на
+одну устойчивую геометрию. На desktop шесть метрик и пять этапов выровнены по
+общим строкам; на tablet канбан переходит в две колонки; на mobile — в одну
+вертикальную колонку без боковой прокрутки. Высоты заголовков, сортировки и
+пустых состояний одинаковы внутри каждого device class.
+
+Дополнительно устранена гонка первого render: `app.js` теперь запускает boot на
+`window.load`, когда `kanban-ui.js` уже зарегистрировал рабочий экран. Три
+последовательные загрузки с мгновенным synthetic API стабильно показали канбан,
+а не старую таблицу. Production commit `a7ef6d4`; app healthy, public health
+`ok`. Проверено 2026-11-11 на 320, 900 и 1440px, в обеих темах, без document
+overflow. Evidence:
+`C:/Users/admin/Desktop/Project/outputs/focus-ui-grid-20261111/EVIDENCE.md`.
+Rollback: `/opt/focus-group/backups/ui-grid-20261111/`.
+
+## 2026-11-11 — мобильный канбан приведён в рабочее состояние
+
+В production исправлена общая mobile CSS-коллизия: правило для верхнего header
+скрывало вложенный `div` в заголовках канбан-колонок, поэтому на телефоне были
+невидимы названия этапов и счётчики. В `static/focus-workspace.css` восстановлена
+структура заголовков, добавлены устойчивые колонки 272px со scroll snap,
+компактная сводка и читаемые пустые состояния. Бизнес-логика и данные не
+менялись. Server commit `641b309`; пересоздан только `app`, контейнер healthy,
+public health `ok`.
+
+Проверено 2026-11-11 в live browser: 1440x1000 dark, 390x844 dark и 320x844
+light; пять заголовков видимы, document overflow 0, keyboard focus видим,
+console без ошибок. Evidence:
+`C:/Users/admin/Desktop/Project/outputs/focus-ui-polish-20261111/EVIDENCE.md`.
+Rollback: `/opt/focus-group/backups/ui-polish-20261111/focus-workspace.css`.
+Семь ранее существовавших незакоммиченных файлов production repo сохранены и в
+этот commit не вошли.
+
 ## 2026-10-26 — отдельный публичный лендинг услуг
 
 По текущему запросу владельца создана версия 3.0 отдельного статического лендинга «Фокус Групп» в Codex Sites: маркетинг, ИИ-автоматизации, построение отдела продаж и найм сотрудников. Сохранены персональная подача и контакт @sergkuz2190. По явному разрешению владельца access_mode=public, revision 2; deployment succeeded и публичный режим подтверждены штатными инструментами Sites. Адрес: https://focus-grupp-marketing.stablering1.chatgpt.site.

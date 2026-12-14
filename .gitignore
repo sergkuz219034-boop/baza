@@ -10,3 +10,8 @@
 node_modules/
 .gemini/
 conflict-files-obsidian-git.md
+
+# Personal/local binary documents
+ИПшники/
+*.xlsx
+
