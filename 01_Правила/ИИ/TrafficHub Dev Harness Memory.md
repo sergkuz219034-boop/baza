@@ -1,7 +1,7 @@
 ---
 title: TrafficHub Dev Harness Memory
 type: concept
-tags: [traffichub, focusgroup, harness, memory, devops]
+tags: [traffichub, focusgroup, harness, memory, devops, agents]
 sources:
   - "TrafficHub-repo/AGENTS.md"
   - "TrafficHub-repo/.agent/memory/"
@@ -44,6 +44,45 @@ Last updated: 2026-12-25
 - HR AI Agent: `backend/traffic_hub/hr_agent/{service,intelligence,human_rhythm,voice_stt,escalation,budget,ltv_chain}.py`
 - Dashboard UI: `dashboard/index.html`, `dashboard/app.js`, `dashboard/{impeccable-polish,reference-leads-sources,leads-scroll,hh-browser}.css`
 - Landing UI: `dashboard/landing-compact.html`, `dashboard/landing.html`, `dashboard/{landing-polish,landing-ai-demo,landing-demo-cabinet,landing-cycle-widget}.{css,js}`
+
+---
+
+# Ролевая система агентов для разработки и дебага (TrafficHub + FocusGroup)
+
+Единая схема ролей в T3 Code / Antigravity, чтобы задачи не смешивались в одном перегруженном окне, квота не сгорала впустую, а каждый деплой проходил через проверку и ревью.
+
+## 1. Роли и распределение моделей
+
+| Роль | Кто это и за что отвечает | Модель (основная / резерв) | Инструменты и контур |
+| :--- | :--- | :--- | :--- |
+| **1. Оркестратор (Главный поток)** | Принимает задачу от тебя, читает `.agent/memory/*`, разбивает на шаги, раздаёт задачи субагентам, принимает их отчёты и отвечает за финальный деплой. **Сам не читает тысячи строк логов в основном окне.** | **Orchestrator (Carbon)** или **Gemini Carbon (`Medium`)**<br>*(для сложных архитектурных задач — **Orchestrator (Neon)**)* | `update_steps`, `invoke_subagent` / `delegate_task`, `scripts/harness.py` |
+| **2. Разведчик (Researcher)** | Быстро ищет по кодовой базе (`8 300+` строк `app.js`, `server.py`, `vbiv_bot.py`), снимает логи с `main` и `ru-via-main`, возвращает Оркестратору короткую выжимку (файл, строки, причина бага). | **Gemini Hydrogen (`Low` / `Medium`)** или **Gemini Helium** | Read-only субагент `research` (`Select-String`, `read_file`) |
+| **3. Бэкенд-дебаггер (Backend & Worker Engineer)** | Чинит сложные баги Python/SQL/Redis/Telethon/Playwright (`server.py`, `worker.py`, `job_runner.py`, `vbiv_bot.py`, `hr_service.py`), пишет новые платформы офферов и миграции. | **Gemini Neon (`High`)**<br>*(резерв: **Claude Opus 5.5 / 5.6** при наличии квоты)* | Изолированный субагент (`workspace: "branch"` / `isolation: "worktree"`) + `harness.py check` |
+| **4. UI/UX Инженер (Frontend & Landing)** | Верстает и полирует дашборд (`dashboard/app.js`, `style.css`, `index.html`), лендинг (`landing-*.css/js`) и кабинет FocusGroup. Следит за светлой/тёмной темой, адаптивом и отсутствием скачков при скролле (`60fps`). | **Gemini Carbon (`Medium` / `High`)**<br>*(резерв: **Claude Sonnet 5.5 / 5.6**)* | Субагент с навыками `impeccable` + `frontend-design` + `web-design-guidelines` |
+| **5. Визуальный инспектор / Viewer (QA & UI Verifier)** | Открывает реальную страницу через Playwright / браузер на десктопном (`1440×900`) и мобильном (`390×844`) экранах в обеих темах (`light`/`dark`), проверяет клики, раскрытие модалок, консоль на ошибки и скриншоты. | **Gemini Carbon (`Low` / `Medium`)** | Навык `playwright-visual-verify` / `preview_*` (по запросу), проверка HTTP-ответов и DOM |
+| **6. Код-ревьюер (Reviewer)** | Независимый агент со «свежим взглядом» (без истории правок автора). Проверяет `git diff` по списку ловушек из `.agent/memory/gotchas.md` (SQL `SUBSTRING(collected_at,1,10)`, отсутствие `DATABASE_URL` на RU-воркере, симлинк `/dashboard`, CRLF, утечки секретов). | **Gemini Neon (`Medium` / `High`)** | Отдельный `delegate_task` (`role: "review"`) или read-only субагент по `git diff` |
+| **7. Релиз-инженер / Доктор (Deploy & Memory Keeper)** | Гоняет `harness.py check`, выкатывает через `deploy-ui` / `deploy-backend`, запускает `harness.py doctor` на обоих серверах (`DE` + `RU`), записывает урок в `gotchas.md` / `changelog.md` и пушит в Git + Obsidian `База знаний`. | **Gemini Carbon (`Low`)** или **Gemini Hydrogen (`Medium`)** | `python scripts/harness.py check / deploy-* / doctor / sync-wiki --push` |
+
+---
+
+## 2. Стандартный конвейер работы по задаче (Workflow)
+
+### Сценарий А — Быстрый багфикс или точечная правка (1–2 файла)
+1. **Оркестратор (`Carbon Low/Medium`)** читает `gotchas.md`, находит место, вносит правку.
+2. Прогоняет `python scripts/harness.py check` → `deploy-ui` / `deploy-backend` → `doctor`.
+3. Обновляет `changelog.md` + `sync-wiki --push`. Субагенты не нужны (экономия времени и токенов).
+
+### Сценарий Б — Сложный баг («не работает цикл / висит воркер / отвалился источник»)
+1. **Оркестратор** запускает **Разведчика (`Hydrogen`)** снять логи `traffichub_app`, `traffichub_worker`, `traffichub_offer_worker` и сверить с `gotchas.md`.
+2. Передаёт точную причину **Бэкенд-дебаггеру (`Neon High`)** для исправления.
+3. **Код-ревьюер (`Neon Medium`)** проверяет `git diff` на регрессии (особенно связку `DE ↔ RU`).
+4. **Доктор (`Carbon Low`)** выкатывает, проверяет `DOCTOR_RESULT: HEALTHY` и заносит новый кейс в `gotchas.md`.
+
+### Сценарий В — Большая полировка интерфейса и лендинга («отполируй до идеала»)
+1. **Оркестратор** делит фронт работ на независимые блоки (например: *Лендинг*, *Воронки/Аналитика*, *Офферы/Источники*).
+2. Параллельно запускает **UI/UX Инженеров (`Carbon Medium/High`)** по своим файлам/веткам.
+3. После сборки запускает **Визуального инспектора / Viewer (`Carbon Low` + Playwright)** проверить десктоп + мобилку + светлую/тёмную темы + отсутствие ошибок в консоли.
+4. Только после зелёного отчёта Viewer-а **Доктор** публикует релиз в прод (`deploy-ui`) и проверяет `doctor`.
 
 ---
 
