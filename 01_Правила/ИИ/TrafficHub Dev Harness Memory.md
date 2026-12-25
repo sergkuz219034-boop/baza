@@ -1,18 +1,181 @@
 ---
 title: TrafficHub Dev Harness Memory
 type: concept
-tags: [traffichub, focusgroup, harness, memory, devops, agents]
+tags: [traffichub, focusgroup, harness, memory, devops, agents, knowledge-graph]
 sources:
   - "TrafficHub-repo/AGENTS.md"
   - "TrafficHub-repo/.agent/memory/"
+  - "TrafficHub-repo/.agent/skills/"
 updated: 2026-12-25
 status: active
 ---
 
-# TrafficHub Dev/Debug Harness & Memory
+# TrafficHub Dev/Debug Harness, Граф знаний и Каскадное обучение
 
 > Автосинхронизация из `TrafficHub-repo/.agent/memory/` командой `python scripts/harness.py sync-wiki`.
 > Связанные заметки: [[00_Главное/Index|Индекс базы]] · [[01_Правила/ИИ/Harness Codex TrafficHub|Harness Codex TrafficHub]] · [[02_Код/Сущности/Focus Group — интерфейс и воронка|Focus Group]]
+
+---
+
+# Ролевая система агентов, Скиллы, Граф знаний и Каскадное обучение
+
+Единая мультиагентная архитектура разработки и дебага TrafficHub + FocusGroup: **8 специализированных ролей**, закреплённые за ними **скиллы**, живая **БД Графа знаний (`SQLite + JSON`)**, **Радар ресёрча инструментов** и **4-уровневое каскадное обучение**.
+
+---
+
+## 1. 8 Ролей, Модели и Скиллы
+
+| Роль | За что отвечает | Модель (основная / резерв) | Закреплённые скиллы |
+| :--- | :--- | :--- | :--- |
+| **1. Оркестратор** | Принимает задачу, запрашивает контекст из БД Графа знаний (`kg-context`), делит план на шаги, раздаёт субагентам их каскадные брифы из `role_briefs.md` и принимает работу. | **Orchestrator (Carbon)** / **Gemini Carbon (`Medium`)**<br>*(тяжёлая архитектура — **Orchestrator (Neon)**)* | `traffichub-orchestrator`, `run-workflow`, `token-saver` |
+| **2. Разведчик кода и логов** | Мгновенно ищет по большим файлам (`app.js`, `server.py`, `vbiv_bot.py`) и снимает логи контейнеров на `DE` и `RU`, возвращая сжатую сводку без засорения контекста. | **Gemini Hydrogen (`Low` / `Medium`)** / **Gemini Helium** | `token-saver` |
+| **3. Инструментальный Ресёрчер** | Ищет и сравнивает лучшие библиотеки, внешние API, LLM-модели и технические паттерны под задачу (`search_web` + аудит стека), оценивает совместимость `DE ↔ RU` и записывает вердикт в **Радар инструментов** (`tool-add`). | **Gemini Carbon (`Medium`)** / **Gemini Neon (`Medium`)** | `traffichub-tool-research`, `token-saver` |
+| **4. Бэкенд-дебаггер** | Чинит сложные баги Python, PostgreSQL, Redis, Telethon, Playwright, пишет платформы автозаполнения офферов и связку `DE ↔ RU`. | **Gemini Neon (`High`)**<br>*(резерв: **Claude Opus 5.5 / 5.6**)* | `lean-build`, `focusgroup-legal-contracts`, `traffichub-cascade-learn` |
+| **5. UI/UX Инженер** | Верстает и полирует дашборд (`dashboard/app.js`, `style.css`), лендинг (`landing-*.css/js`) и кабинет FocusGroup (светлая/тёмная темы, адаптив, `60fps` без скачков при скролле). | **Gemini Carbon (`Medium` / `High`)**<br>*(резерв: **Claude Sonnet 5.5 / 5.6**)* | `impeccable`, `frontend-design`, `web-design-guidelines` |
+| **6. Визуальный инспектор (Вьювер)** | Проверяет реальный UI через Playwright / браузер на ПК (`1440×900`) и телефоне (`390×844`) в обеих темах, кликает по вкладкам и модалкам, ловит ошибки консоли. | **Gemini Carbon (`Low` / `Medium`)** | `playwright-visual-verify`, `web-design-guidelines` |
+| **7. Код-ревьюер** | Независимый агент со «свежим взглядом» проверяет `git diff` строго по урокам БД Графа знаний и `role_briefs.md` до выкатки на прод. | **Gemini Neon (`Medium` / `High`)** | `traffichub-cascade-learn`, `lean-build` |
+| **8. Релиз-инженер (Доктор)** | Гоняет `harness.py check` → `deploy-ui` / `deploy-backend` → `doctor`, запускает каскадное обучение `harness.py learn` и синхронизирует с GitHub + Obsidian `База знаний`. | **Gemini Carbon (`Low`)** / **Gemini Hydrogen (`Medium`)** | `traffichub-cascade-learn`, `focusgroup-deploy-safe`, `karpathy-obsidian-wiki` |
+
+---
+
+## 2. База данных Графа знаний (`.agent/memory/knowledge_graph.db` + `.json`)
+
+Вместо разрозненных текстовых заметок вся архитектура хранится в локальной **SQLite БД** (`knowledge_graph.db`) с автоматическим версионируемым слепком `knowledge_graph.json`:
+- **`nodes` (Узлы):** серверы (`main-de`, `ru-worker`), сервисы (`traffichub-app`, `traffichub-worker`, `ru-offer-worker`, `focusgroup-app`), фронтенд (`dashboard-ui`, `landing-ui`), модули (`funnel-board`, `hr-agent`, `telethon-mailing`, `focusgroup-offer`) и таблицы БД (`autolead_leads`, `autolead_send_history`).
+- **`edges` (Связи):** `deploys_to`, `served_by`, `dispatches_to`, `executes`, `submits_to`, `reads_from`, `calls_api`.
+- **`lessons` (Уроки):** проверенные на проде правила и ловушки, привязанные к конкретному узлу и конкретной роли.
+- **`tools` (Радар инструментов):** реестр исследованных технологий со статусами `ADOPT` (Принято), `TRIAL` (В тесте), `REJECT` (Запрещено).
+
+Перед правкой любого модуля агент вызывает:
+```powershell
+python scripts/harness.py kg-context "landing-ui"
+python scripts/harness.py tool-search "parsing"
+```
+
+---
+
+## 3. Каскадное самообучение (4 уровня)
+
+Когда любой агент находит причину бага, ревьюер ловит ошибку или ресёрчер находит лучший инструмент, вызывается одна команда:
+```powershell
+python scripts/harness.py learn --node "<узел>" --role "<роль>" --severity high --title "<правило>" --lesson "<суть>"
+```
+Она автоматически запускает **каскад из 4 уровней**:
+1. **БД Графа знаний (`knowledge_graph.db` + `.json`):** привязывает урок к узлу архитектуры, чтобы он всплывал при любом `kg-context`.
+2. **Реестр ловушек (`gotchas.md`):** дописывает правило в git-память репозитория.
+3. **Шпаргалки субагентов (`role_briefs.md`):** автоматически пересобирает персональные инструкции для каждой из 8 ролей — **каждый новый субагент со старта наследует опыт всех предыдущих сессий**.
+4. **Obsidian `База знаний` + GitHub (`sync-wiki --push`):** обновляет Mermaid-диаграмму графа, таблицу Радара инструментов и каскадные брифы в общем хранилище знаний.
+
+---
+
+## Граф знаний архитектуры и уроков (БД SQLite → Obsidian)
+
+```mermaid
+flowchart LR
+  autolead_leads["Таблица лидов PostgreSQL"]
+  autolead_send_history["История автозаполнения офферов"]
+  dashboard_ui["Личный кабинет TrafficHub"]
+  landing_ui["Публичный лендинг TrafficHub"]
+  focusgroup_offer["Платформа оффера Фокус Групп"]
+  funnel_board["Живая аналитика Воронки"]
+  hr_agent["ИИ-рекрутер в Telegram"]
+  telethon_mailing["Мультиаккаунт рассылки и автоспасение TG"]
+  main_de["Сервер DE (main · Frankfurt)"]
+  ru_worker["Сервер RU (ru-via-main · Москва)"]
+  focusgroup_app["Приложение и бот FocusGroup"]
+  ru_offer_worker["RU-воркер автозаполнения офферов"]
+  traffichub_app["FastAPI + API Роутеры"]
+  traffichub_worker["Фоновый воркер полного цикла"]
+  dashboard_ui -->|"calls_api"| funnel_board
+  dashboard_ui -->|"served_by"| traffichub_app
+  focusgroup_app -->|"deploys_to"| ru_worker
+  focusgroup_offer -->|"submits_to"| focusgroup_app
+  funnel_board -->|"reads_from"| autolead_leads
+  funnel_board -->|"reads_from"| autolead_send_history
+  funnel_board -->|"reads_from"| telethon_mailing
+  landing_ui -->|"served_by"| traffichub_app
+  ru_offer_worker -->|"deploys_to"| ru_worker
+  ru_offer_worker -->|"executes"| focusgroup_offer
+  traffichub_app -->|"deploys_to"| main_de
+  traffichub_worker -->|"deploys_to"| main_de
+  traffichub_worker -->|"dispatches_to"| ru_offer_worker
+  traffichub_worker -->|"triggers"| telethon_mailing
+```
+
+**Статистика БД графа:** узлов `14` · связей `14` · уроков каскадного обучения `8` · инструментов в радаре `9`.
+
+## Радар проверенных инструментов (Tool Research Radar)
+
+| Статус | Инструмент / Модель | Категория | Для какой задачи | Вывод ресёрча |
+| :--- | :--- | :--- | :--- | :--- |
+| ✅ ПРИНЯТО | **SQLite WAL + JSON-слепок (knowledge_graph.db)** | `db` | Локальный граф знаний агентов, радар инструментов и очереди состояний циклов | Нулевая задержка, работает без внешних сервисов, а JSON-экспорт чисто версионируется в Git и рендерится в Obsidian. |
+| ✅ ПРИНЯТО | **Gemini Carbon / Neon / Hydrogen + Orchestrator** | `devops` | Мультиагентная разработка и дебаг проекта в T3 Code / Antigravity | Не расходуют стороннюю квоту Claude: Hydrogen — разведка и логи, Carbon — UI и фичи, Neon High — глубокий дебаг и код-ревью. |
+| ✅ ПРИНЯТО | **DeepSeek V3 (deepseek-chat)** | `llm` | Массовый тёплый прогрев кандидатов (recruiter_warm) на больших объёмах | Минимальная стоимость токенов, уже интегрирован напрямую в hr_agent/providers.py. |
+| ✅ ПРИНЯТО | **OpenRouter (gpt-4.1-mini / gemini-2.5-flash)** | `llm` | Основной живой диалог ИИ-рекрутера в Telegram и квалификация до анкеты | Лучший баланс естественного русского языка, скорости (1–2 сек) и цены (~3–6 ₽ за диалог) с пулом ротации ключей. |
+| ✅ ПРИНЯТО | **Playwright Chromium (SyncBrowserManager)** | `parsing` | Только партнёрские лендинги без открытого API (Tilda, Lovko, Leads.su) и визуальная проверка Вьювером | Запускать на RU-воркере или локально для QA скриншотов ПК (1440x900) и мобилки (390x844). |
+| ✅ ПРИНЯТО | **Прямой HTTP JSON API (urllib / httpx)** | `parsing` | Отправка анкет и сбор вакансий там, где у площадки есть API (FocusGroup /api/intakes, Rabota.ru API, HH API) | В 30–50 раз быстрее Playwright (200 мс вместо 12 сек), не тратит RAM на Chromium и не ломается от редизайна CSS. |
+| ✅ ПРИНЯТО | **Chart.js с брендовой палитрой источников** | `ui` | Круговые и линейные графики в разделе Аналитика кабинета TrafficHub | Уже встроен в дашборд; использовать фиксированные цвета площадок (HH — #ef4444, Rabota — #3b82f6, Автоподбор — #10b981, Avito — #a855f7). |
+| ⛔ ОТКЛОНЕНО | **Сырые PowerShell heredoc в ssh bash -s** | `devops` | Удалённый деплой на серверы DE и RU из Windows | ОТКЛОНЕНО: символы CRLF ломают bash. Использовать только команды scripts/harness.py. |
+| ⛔ ОТКЛОНЕНО | **CSS content-visibility: auto на длинных секциях** | `ui` | Оптимизация рендера секций лендинга | ОТКЛОНЕНО: вызывает резкие скачки скроллбара и дёрганье страницы на телефоне и ПК при пересечении вьюпорта. |
+
+---
+
+# Каскадные брифы ролей (автогенерация из БД Графа знаний)
+
+> Обновлено: `2026-12-25 13:21:48` · Уроков в графе: **8** · Инструментов в радаре: **9**
+> Оркестратор передаёт соответствующий блок субагенту при запуске, чтобы знания передавались каскадом.
+
+## Оркестратор (Главный координатор) (`orchestrator`)
+- **Обязательные скиллы:** `traffichub-orchestrator`, `run-workflow`, `token-saver`
+
+## Разведчик кода и Инструментальный Ресёрчер (`researcher`)
+- **Обязательные скиллы:** `traffichub-tool-research`, `token-saver`
+
+## Бэкенд-дебаггер (API, БД, Воркеры DE/RU) (`backend`)
+- **Обязательные скиллы:** `lean-build`, `focusgroup-legal-contracts`, `traffichub-cascade-learn`
+- **Накопленные правила (каскадная память):**
+  - 🛑 **[autolead_leads] Формат дат collected_at в autolead_leads:** Поле collected_at — TEXT 'YYYY-MM-DD HH:MM:SS' (МСК), а не TIMESTAMPTZ. Никогда не сравнивай с ISO 'T'; используй SUBSTRING(collected_at, 1, 10) >= %s.
+  - 🛑 **[ru-offer-worker] На RU-воркере нет DATABASE_URL:** В коде vbiv_bot.py, rabota_api.py и платформах офферов нельзя вызывать load_config() из БД без аргументов — всегда передавай явный словарь config.
+  - ⚠️ **[telethon-mailing] Автоспасение Telegram-аккаунтов и воркера:** При FloodWait/PeerFlood переключай отправку на резервный аккаунт и проверяй статус через @SpamBot; зависший Telethon лечится рестартом traffichub_worker через harness.py doctor.
+  - ℹ️ **[focusgroup-offer] Метод платформы автозаполнения — fill():** Класс платформы обязан наследовать BasePlatform и реализовывать метод fill(self) -> FillResult (не fill_form). Код 409 от FocusGroup возвращать как FillResult.duplicate().
+
+## UI/UX Инженер (Дашборд и Лендинг) (`ui`)
+- **Обязательные скиллы:** `impeccable`, `frontend-design`, `web-design-guidelines`
+- **Накопленные правила (каскадная память):**
+  - ⚠️ **[landing-ui] Запрет content-visibility и ретроактивного scroll-reveal на лендинге:** content-visibility: auto (640px) и IntersectionObserver с откатом opacity/translate вызывают рывки скролла на ПК и телефоне. Фиксируй height у живых виджетов и избегай backdrop-filter на шапке.
+  - ℹ️ **[dashboard-ui] Гонка поллинга и клика по фильтру дат:** При ручном переключении дат/периодов передавай force=true (как в loadVacancies), чтобы 750мс поллинг не блокировал запрос.
+
+## Визуальный инспектор / Вьювер (QA ПК + Телефон) (`viewer`)
+- **Обязательные скиллы:** `playwright-visual-verify`, `web-design-guidelines`
+
+## Код-ревьюер (Проверка git diff перед продом) (`reviewer`)
+- **Обязательные скиллы:** `traffichub-cascade-learn`, `lean-build`
+- **Накопленные правила (каскадная память):**
+  - 🛑 **[autolead_leads] Формат дат collected_at в autolead_leads:** Поле collected_at — TEXT 'YYYY-MM-DD HH:MM:SS' (МСК), а не TIMESTAMPTZ. Никогда не сравнивай с ISO 'T'; используй SUBSTRING(collected_at, 1, 10) >= %s.
+  - 🛑 **[ru-offer-worker] На RU-воркере нет DATABASE_URL:** В коде vbiv_bot.py, rabota_api.py и платформах офферов нельзя вызывать load_config() из БД без аргументов — всегда передавай явный словарь config.
+  - ⚠️ **[traffichub-app] Симлинк /dashboard внутри traffichub_app:** DASHBOARD_DIR указывает на /dashboard. При выкатке UI всегда поддерживай симлинк /dashboard -> /app/dashboard и используй harness.py deploy-ui.
+  - ⚠️ **[landing-ui] Запрет content-visibility и ретроактивного scroll-reveal на лендинге:** content-visibility: auto (640px) и IntersectionObserver с откатом opacity/translate вызывают рывки скролла на ПК и телефоне. Фиксируй height у живых виджетов и избегай backdrop-filter на шапке.
+  - ℹ️ **[dashboard-ui] Гонка поллинга и клика по фильтру дат:** При ручном переключении дат/периодов передавай force=true (как в loadVacancies), чтобы 750мс поллинг не блокировал запрос.
+  - ⚠️ **[telethon-mailing] Автоспасение Telegram-аккаунтов и воркера:** При FloodWait/PeerFlood переключай отправку на резервный аккаунт и проверяй статус через @SpamBot; зависший Telethon лечится рестартом traffichub_worker через harness.py doctor.
+  - ℹ️ **[focusgroup-offer] Метод платформы автозаполнения — fill():** Класс платформы обязан наследовать BasePlatform и реализовывать метод fill(self) -> FillResult (не fill_form). Код 409 от FocusGroup возвращать как FillResult.duplicate().
+  - 🛑 **[main-de] Запрет сырых CRLF-скриптов через PowerShell в SSH:** Никогда не передавай многострочный Windows CRLF в ssh bash -s. Используй только scripts/harness.py (принудительный LF и tar-поток для RU) и docker exec -i.
+
+## Релиз-инженер / Доктор (Деплой и Память) (`doctor`)
+- **Обязательные скиллы:** `traffichub-cascade-learn`, `focusgroup-deploy-safe`, `karpathy-obsidian-wiki`
+- **Накопленные правила (каскадная память):**
+  - ⚠️ **[traffichub-app] Симлинк /dashboard внутри traffichub_app:** DASHBOARD_DIR указывает на /dashboard. При выкатке UI всегда поддерживай симлинк /dashboard -> /app/dashboard и используй harness.py deploy-ui.
+  - 🛑 **[main-de] Запрет сырых CRLF-скриптов через PowerShell в SSH:** Никогда не передавай многострочный Windows CRLF в ssh bash -s. Используй только scripts/harness.py (принудительный LF и tar-поток для RU) и docker exec -i.
+
+## Сводка Радара инструментов (для всех ролей)
+- ✅ **ПРИНЯТО — SQLite WAL + JSON-слепок (knowledge_graph.db)** (`db`): Локальный граф знаний агентов, радар инструментов и очереди состояний циклов. *Нулевая задержка, работает без внешних сервисов, а JSON-экспорт чисто версионируется в Git и рендерится в Obsidian.*
+- ✅ **ПРИНЯТО — Gemini Carbon / Neon / Hydrogen + Orchestrator** (`devops`): Мультиагентная разработка и дебаг проекта в T3 Code / Antigravity. *Не расходуют стороннюю квоту Claude: Hydrogen — разведка и логи, Carbon — UI и фичи, Neon High — глубокий дебаг и код-ревью.*
+- ✅ **ПРИНЯТО — DeepSeek V3 (deepseek-chat)** (`llm`): Массовый тёплый прогрев кандидатов (recruiter_warm) на больших объёмах. *Минимальная стоимость токенов, уже интегрирован напрямую в hr_agent/providers.py.*
+- ✅ **ПРИНЯТО — OpenRouter (gpt-4.1-mini / gemini-2.5-flash)** (`llm`): Основной живой диалог ИИ-рекрутера в Telegram и квалификация до анкеты. *Лучший баланс естественного русского языка, скорости (1–2 сек) и цены (~3–6 ₽ за диалог) с пулом ротации ключей.*
+- ✅ **ПРИНЯТО — Playwright Chromium (SyncBrowserManager)** (`parsing`): Только партнёрские лендинги без открытого API (Tilda, Lovko, Leads.su) и визуальная проверка Вьювером. *Запускать на RU-воркере или локально для QA скриншотов ПК (1440x900) и мобилки (390x844).*
+- ✅ **ПРИНЯТО — Прямой HTTP JSON API (urllib / httpx)** (`parsing`): Отправка анкет и сбор вакансий там, где у площадки есть API (FocusGroup /api/intakes, Rabota.ru API, HH API). *В 30–50 раз быстрее Playwright (200 мс вместо 12 сек), не тратит RAM на Chromium и не ломается от редизайна CSS.*
+- ✅ **ПРИНЯТО — Chart.js с брендовой палитрой источников** (`ui`): Круговые и линейные графики в разделе Аналитика кабинета TrafficHub. *Уже встроен в дашборд; использовать фиксированные цвета площадок (HH — #ef4444, Rabota — #3b82f6, Автоподбор — #10b981, Avito — #a855f7).*
+- ⛔ **ЗАПРЕЩЕНО — Сырые PowerShell heredoc в ssh bash -s** (`devops`): ОТКЛОНЕНО: символы CRLF ломают bash. Использовать только команды scripts/harness.py.
+- ⛔ **ЗАПРЕЩЕНО — CSS content-visibility: auto на длинных секциях** (`ui`): ОТКЛОНЕНО: вызывает резкие скачки скроллбара и дёрганье страницы на телефоне и ПК при пересечении вьюпорта.
 
 ---
 
@@ -44,45 +207,6 @@ Last updated: 2026-12-25
 - HR AI Agent: `backend/traffic_hub/hr_agent/{service,intelligence,human_rhythm,voice_stt,escalation,budget,ltv_chain}.py`
 - Dashboard UI: `dashboard/index.html`, `dashboard/app.js`, `dashboard/{impeccable-polish,reference-leads-sources,leads-scroll,hh-browser}.css`
 - Landing UI: `dashboard/landing-compact.html`, `dashboard/landing.html`, `dashboard/{landing-polish,landing-ai-demo,landing-demo-cabinet,landing-cycle-widget}.{css,js}`
-
----
-
-# Ролевая система агентов для разработки и дебага (TrafficHub + FocusGroup)
-
-Единая схема ролей в T3 Code / Antigravity, чтобы задачи не смешивались в одном перегруженном окне, квота не сгорала впустую, а каждый деплой проходил через проверку и ревью.
-
-## 1. Роли и распределение моделей
-
-| Роль | Кто это и за что отвечает | Модель (основная / резерв) | Инструменты и контур |
-| :--- | :--- | :--- | :--- |
-| **1. Оркестратор (Главный поток)** | Принимает задачу от тебя, читает `.agent/memory/*`, разбивает на шаги, раздаёт задачи субагентам, принимает их отчёты и отвечает за финальный деплой. **Сам не читает тысячи строк логов в основном окне.** | **Orchestrator (Carbon)** или **Gemini Carbon (`Medium`)**<br>*(для сложных архитектурных задач — **Orchestrator (Neon)**)* | `update_steps`, `invoke_subagent` / `delegate_task`, `scripts/harness.py` |
-| **2. Разведчик (Researcher)** | Быстро ищет по кодовой базе (`8 300+` строк `app.js`, `server.py`, `vbiv_bot.py`), снимает логи с `main` и `ru-via-main`, возвращает Оркестратору короткую выжимку (файл, строки, причина бага). | **Gemini Hydrogen (`Low` / `Medium`)** или **Gemini Helium** | Read-only субагент `research` (`Select-String`, `read_file`) |
-| **3. Бэкенд-дебаггер (Backend & Worker Engineer)** | Чинит сложные баги Python/SQL/Redis/Telethon/Playwright (`server.py`, `worker.py`, `job_runner.py`, `vbiv_bot.py`, `hr_service.py`), пишет новые платформы офферов и миграции. | **Gemini Neon (`High`)**<br>*(резерв: **Claude Opus 5.5 / 5.6** при наличии квоты)* | Изолированный субагент (`workspace: "branch"` / `isolation: "worktree"`) + `harness.py check` |
-| **4. UI/UX Инженер (Frontend & Landing)** | Верстает и полирует дашборд (`dashboard/app.js`, `style.css`, `index.html`), лендинг (`landing-*.css/js`) и кабинет FocusGroup. Следит за светлой/тёмной темой, адаптивом и отсутствием скачков при скролле (`60fps`). | **Gemini Carbon (`Medium` / `High`)**<br>*(резерв: **Claude Sonnet 5.5 / 5.6**)* | Субагент с навыками `impeccable` + `frontend-design` + `web-design-guidelines` |
-| **5. Визуальный инспектор / Viewer (QA & UI Verifier)** | Открывает реальную страницу через Playwright / браузер на десктопном (`1440×900`) и мобильном (`390×844`) экранах в обеих темах (`light`/`dark`), проверяет клики, раскрытие модалок, консоль на ошибки и скриншоты. | **Gemini Carbon (`Low` / `Medium`)** | Навык `playwright-visual-verify` / `preview_*` (по запросу), проверка HTTP-ответов и DOM |
-| **6. Код-ревьюер (Reviewer)** | Независимый агент со «свежим взглядом» (без истории правок автора). Проверяет `git diff` по списку ловушек из `.agent/memory/gotchas.md` (SQL `SUBSTRING(collected_at,1,10)`, отсутствие `DATABASE_URL` на RU-воркере, симлинк `/dashboard`, CRLF, утечки секретов). | **Gemini Neon (`Medium` / `High`)** | Отдельный `delegate_task` (`role: "review"`) или read-only субагент по `git diff` |
-| **7. Релиз-инженер / Доктор (Deploy & Memory Keeper)** | Гоняет `harness.py check`, выкатывает через `deploy-ui` / `deploy-backend`, запускает `harness.py doctor` на обоих серверах (`DE` + `RU`), записывает урок в `gotchas.md` / `changelog.md` и пушит в Git + Obsidian `База знаний`. | **Gemini Carbon (`Low`)** или **Gemini Hydrogen (`Medium`)** | `python scripts/harness.py check / deploy-* / doctor / sync-wiki --push` |
-
----
-
-## 2. Стандартный конвейер работы по задаче (Workflow)
-
-### Сценарий А — Быстрый багфикс или точечная правка (1–2 файла)
-1. **Оркестратор (`Carbon Low/Medium`)** читает `gotchas.md`, находит место, вносит правку.
-2. Прогоняет `python scripts/harness.py check` → `deploy-ui` / `deploy-backend` → `doctor`.
-3. Обновляет `changelog.md` + `sync-wiki --push`. Субагенты не нужны (экономия времени и токенов).
-
-### Сценарий Б — Сложный баг («не работает цикл / висит воркер / отвалился источник»)
-1. **Оркестратор** запускает **Разведчика (`Hydrogen`)** снять логи `traffichub_app`, `traffichub_worker`, `traffichub_offer_worker` и сверить с `gotchas.md`.
-2. Передаёт точную причину **Бэкенд-дебаггеру (`Neon High`)** для исправления.
-3. **Код-ревьюер (`Neon Medium`)** проверяет `git diff` на регрессии (особенно связку `DE ↔ RU`).
-4. **Доктор (`Carbon Low`)** выкатывает, проверяет `DOCTOR_RESULT: HEALTHY` и заносит новый кейс в `gotchas.md`.
-
-### Сценарий В — Большая полировка интерфейса и лендинга («отполируй до идеала»)
-1. **Оркестратор** делит фронт работ на независимые блоки (например: *Лендинг*, *Воронки/Аналитика*, *Офферы/Источники*).
-2. Параллельно запускает **UI/UX Инженеров (`Carbon Medium/High`)** по своим файлам/веткам.
-3. После сборки запускает **Визуального инспектора / Viewer (`Carbon Low` + Playwright)** проверить десктоп + мобилку + светлую/тёмную темы + отсутствие ошибок в консоли.
-4. Только после зелёного отчёта Viewer-а **Доктор** публикует релиз в прод (`deploy-ui`) и проверяет `doctor`.
 
 ---
 
