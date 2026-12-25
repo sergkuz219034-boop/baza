@@ -37,6 +37,8 @@
 5. [[03_Ошибки/Отладка/Рецепт отладки|Рецепт отладки]]
 6. [[02_Код/Эксплуатация/Конфигурация|Конфигурация]]
 7. [[02_Код/Эксплуатация/RaytSystem Harness Control Center|RaytSystem Harness Control Center]]
+8. [[01_Правила/Каноническое правило оформления и деплоя UI TrafficHub и Focus Group|Каноническое правило оформления и деплоя UI (не сбрасывать)]]
+9. [[01_Правила/ИИ/TrafficHub Dev Harness Memory|TrafficHub Dev Harness Memory (авто-память репо)]]
 
 ## Raw-слой
 
