@@ -102,7 +102,7 @@ flowchart LR
   traffichub_worker -->|"triggers"| telethon_mailing
 ```
 
-**Статистика БД графа:** узлов `14` · связей `14` · уроков каскадного обучения `8` · инструментов в радаре `9`.
+**Статистика БД графа:** узлов `14` · связей `14` · уроков каскадного обучения `9` · инструментов в радаре `9`.
 
 ## Радар проверенных инструментов (Tool Research Radar)
 
@@ -122,7 +122,7 @@ flowchart LR
 
 # Каскадные брифы ролей (автогенерация из БД Графа знаний)
 
-> Обновлено: `2026-12-25 16:32:56` · Уроков в графе: **8** · Инструментов в радаре: **9**
+> Обновлено: `2026-12-25 16:36:02` · Уроков в графе: **9** · Инструментов в радаре: **9**
 > Оркестратор передаёт соответствующий блок субагенту при запуске, чтобы знания передавались каскадом.
 
 ## Оркестратор (Главный координатор) (`orchestrator`)
@@ -144,6 +144,7 @@ flowchart LR
 - **Накопленные правила (каскадная память):**
   - ⚠️ **[landing-ui] Запрет content-visibility и ретроактивного scroll-reveal на лендинге:** content-visibility: auto (640px) и IntersectionObserver с откатом opacity/translate вызывают рывки скролла на ПК и телефоне. Фиксируй height у живых виджетов и избегай backdrop-filter на шапке.
   - ℹ️ **[dashboard-ui] Гонка поллинга и клика по фильтру дат:** При ручном переключении дат/периодов передавай force=true (как в loadVacancies), чтобы 750мс поллинг не блокировал запрос.
+  - 🛑 **[dashboard-ui] dashboard/index.html грузит impeccable-polish.css, а не style.css:** Кабинет подключает dashboard-optimized.css и impeccable-polish.css?v=... (style.css не подключён в index.html). Все CSS-правки кабинета вносить в impeccable-polish.css и обновлять ?v= на impeccable-polish.css и app.js в dashboard/index.html.
 
 ## Визуальный инспектор / Вьювер (QA ПК + Телефон) (`viewer`)
 - **Обязательные скиллы:** `playwright-visual-verify`, `playwright`, `web-quality-audit`, `web-design-guidelines`, `accessibility`, `core-web-vitals`, `caveman`
@@ -159,6 +160,7 @@ flowchart LR
   - ⚠️ **[telethon-mailing] Автоспасение Telegram-аккаунтов и воркера:** При FloodWait/PeerFlood переключай отправку на резервный аккаунт и проверяй статус через @SpamBot; зависший Telethon лечится рестартом traffichub_worker через harness.py doctor.
   - ℹ️ **[focusgroup-offer] Метод платформы автозаполнения — fill():** Класс платформы обязан наследовать BasePlatform и реализовывать метод fill(self) -> FillResult (не fill_form). Код 409 от FocusGroup возвращать как FillResult.duplicate().
   - 🛑 **[main-de] Запрет сырых CRLF-скриптов через PowerShell в SSH:** Никогда не передавай многострочный Windows CRLF в ssh bash -s. Используй только scripts/harness.py (принудительный LF и tar-поток для RU) и docker exec -i.
+  - 🛑 **[dashboard-ui] dashboard/index.html грузит impeccable-polish.css, а не style.css:** Кабинет подключает dashboard-optimized.css и impeccable-polish.css?v=... (style.css не подключён в index.html). Все CSS-правки кабинета вносить в impeccable-polish.css и обновлять ?v= на impeccable-polish.css и app.js в dashboard/index.html.
 
 ## Релиз-инженер / Доктор (Деплой и Память) (`doctor`)
 - **Обязательные скиллы:** `traffichub-cascade-learn`, `traffichub-server-cleanup`, `github-repair-and-cleanup`, `focusgroup-deploy-safe`, `karpathy-obsidian-wiki`, `karpathy-llm-wiki`, `caveman-compress`
@@ -245,6 +247,8 @@ Every entry here was hit in production and fixed. Check this list before debuggi
     - Validated via bcrypt hash stored in BOTH `users.hashed_password` and `control_license_users.secret_salt`.
 12. **FocusGroup `/go/ip-new` redirect:**
     - Controlled by `owner_settings.redirect_ip_new` in `/app/data/hrcadry.db` (overrides `DEFAULT_REDIRECTS` in `owner_service.py`). Use `GET` (not `HEAD`) to test redirects because `BaseHTTPRequestHandler` returns `501` on `HEAD`.
+
+- **[dashboard-ui · ui] dashboard/index.html грузит impeccable-polish.css, а не style.css:** Кабинет подключает dashboard-optimized.css и impeccable-polish.css?v=... (style.css не подключён в index.html). Все CSS-правки кабинета вносить в impeccable-polish.css и обновлять ?v= на impeccable-polish.css и app.js в dashboard/index.html.
 
 ---
 
