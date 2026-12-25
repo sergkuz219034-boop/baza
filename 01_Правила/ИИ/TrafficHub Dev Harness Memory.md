@@ -71,8 +71,11 @@ Every entry here was hit in production and fixed. Check this list before debuggi
    - Fix: `docker restart traffichub_worker` (detected automatically by `python scripts/harness.py doctor`).
 8. **Vacancies tab polling vs date filter clicks (`app.js`):**
    - `loadVacancies(poll, force)` must pass `force=true` on user period/date clicks to bypass `_vacanciesInFlight` from the 750ms poll loop.
-9. **Landing page scroll jank:**
-   - Animated widgets (`.th-aid-messages`, `.th-aid-trace-list`, `.th-table-rows`, `.th-rp-logs-body`) MUST have fixed `height`, `contain: layout paint`, and `overflow-anchor: none`. Avoid `backdrop-filter: blur(...)` on large animated containers.
+9. **Landing page scroll jank (desktop & mobile):**
+   - Never use `content-visibility: auto; contain-intrinsic-size: auto 640px;` on tall landing sections — crossing the viewport snaps section height from 640px to 1000–2200px, causing scrollbar jumps and scroll-anchoring jolts.
+   - Never run retroactive `IntersectionObserver` + `el.animate([{opacity: 0.15, transform: 'translate3d(0,16px,0)'}, ...], {fill: 'both'})` on already-visible elements — it flashes and jumps elements downward mid-scroll.
+   - Avoid `backdrop-filter: blur(...)` on sticky header (`.site-header-shell`) and large cards (forces GPU readback every scroll frame); avoid synchronous `element.offsetWidth` reflows inside animation loops.
+   - Animated widgets (`.th-aid-messages`, `.th-aid-trace-list`, `.th-table-rows`, `.th-rp-logs-body`) MUST have fixed `height`, `contain: layout paint`, `overflow-anchor: none`, and `white-space: nowrap` on cycling KPI/status texts so 1↔2 line wraps never shift page height.
 10. **Excel exports of Russian phone numbers:**
     - Always write phone cells as explicit strings with `cell.number_format = "@"` so Excel/Google Sheets never convert them to `7,93E+10` and round digits.
 11. **TrafficHub user passwords:**
@@ -84,6 +87,7 @@ Every entry here was hit in production and fixed. Check this list before debuggi
 
 # Changelog & Active State
 
+- **2026-12-25 (`landing-smooth-scroll-v2`)** — Eliminated landing scroll jank on both mobile and desktop: removed `content-visibility: auto` (640px placeholder height snapping), removed retroactive `IntersectionObserver` scroll-reveal jumps, removed sticky-header/card `backdrop-filter: blur(...)`, fixed cycling KPI/status line wraps, and replaced synchronous `offsetWidth` reflow with double-`rAF`.
 - **2026-12-25** — Bootstrapped Dev/Debug Agent Harness (`AGENTS.md`, `CLAUDE.md`, `.agent/memory/*`, `scripts/harness.py`) and linked to Obsidian `База знаний` (`https://github.com/sergkuz219034-boop/baza.git`).
 - **2026-12-24 (`52a7dde`)** — Removed standalone `/owner-admin`; created dedicated `superadmin` admin account (`users` + `control_license_users`).
 - **2026-12-24 (`bcbac4e`)** — Fixed landing page scroll jank (`landing-no-jank-v1`: locked animated heights, `contain: layout paint`, removed heavy `backdrop-filter`).
