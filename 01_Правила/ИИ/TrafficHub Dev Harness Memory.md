@@ -87,6 +87,7 @@ Every entry here was hit in production and fixed. Check this list before debuggi
 
 # Changelog & Active State
 
+- **2026-12-25 (`funnel-sync-focusgroup-v1`)** — Synced `Аналитика → Воронки` (`GET /api/stats/funnel-board`) with real offer autofill (`autolead_send_history`), Telegram broadcasts (`telethon_mailing` + `post_offer_tg`), and postback approvals (`conversions`) with period switcher & trends; added FocusGroup (`Фокус Групп`) offer platform (`backend/modules/platforms/focusgroup.py`), offer modal preset + `focusgroup_role` + `telegram_script`, and integrated it into `full_cycle`.
 - **2026-12-25 (`landing-smooth-scroll-v2`)** — Eliminated landing scroll jank on both mobile and desktop: removed `content-visibility: auto` (640px placeholder height snapping), removed retroactive `IntersectionObserver` scroll-reveal jumps, removed sticky-header/card `backdrop-filter: blur(...)`, fixed cycling KPI/status line wraps, and replaced synchronous `offsetWidth` reflow with double-`rAF`.
 - **2026-12-25** — Bootstrapped Dev/Debug Agent Harness (`AGENTS.md`, `CLAUDE.md`, `.agent/memory/*`, `scripts/harness.py`) and linked to Obsidian `База знаний` (`https://github.com/sergkuz219034-boop/baza.git`).
 - **2026-12-24 (`52a7dde`)** — Removed standalone `/owner-admin`; created dedicated `superadmin` admin account (`users` + `control_license_users`).
