@@ -25,16 +25,16 @@ status: active
 
 ## 1. 8 Ролей, Модели и Скиллы
 
-| Роль | За что отвечает | Модель (основная / резерв) | Закреплённые скиллы |
+| Роль | За что отвечает | Модель (основная / резерв) | Закреплённые скиллы (внешние + проектные) |
 | :--- | :--- | :--- | :--- |
-| **1. Оркестратор** | Принимает задачу, запрашивает контекст из БД Графа знаний (`kg-context`), делит план на шаги, раздаёт субагентам их каскадные брифы из `role_briefs.md` и принимает работу. | **Orchestrator (Carbon)** / **Gemini Carbon (`Medium`)**<br>*(тяжёлая архитектура — **Orchestrator (Neon)**)* | `traffichub-orchestrator`, `run-workflow`, `token-saver` |
-| **2. Разведчик кода и логов** | Мгновенно ищет по большим файлам (`app.js`, `server.py`, `vbiv_bot.py`) и снимает логи контейнеров на `DE` и `RU`, возвращая сжатую сводку без засорения контекста. | **Gemini Hydrogen (`Low` / `Medium`)** / **Gemini Helium** | `token-saver` |
-| **3. Инструментальный Ресёрчер** | Ищет и сравнивает лучшие библиотеки, внешние API, LLM-модели и технические паттерны под задачу (`search_web` + аудит стека), оценивает совместимость `DE ↔ RU` и записывает вердикт в **Радар инструментов** (`tool-add`). | **Gemini Carbon (`Medium`)** / **Gemini Neon (`Medium`)** | `traffichub-tool-research`, `token-saver` |
-| **4. Бэкенд-дебаггер** | Чинит сложные баги Python, PostgreSQL, Redis, Telethon, Playwright, пишет платформы автозаполнения офферов и связку `DE ↔ RU`. | **Gemini Neon (`High`)**<br>*(резерв: **Claude Opus 5.5 / 5.6**)* | `lean-build`, `focusgroup-legal-contracts`, `traffichub-cascade-learn` |
-| **5. UI/UX Инженер** | Верстает и полирует дашборд (`dashboard/app.js`, `style.css`), лендинг (`landing-*.css/js`) и кабинет FocusGroup (светлая/тёмная темы, адаптив, `60fps` без скачков при скролле). | **Gemini Carbon (`Medium` / `High`)**<br>*(резерв: **Claude Sonnet 5.5 / 5.6**)* | `impeccable`, `frontend-design`, `web-design-guidelines` |
-| **6. Визуальный инспектор (Вьювер)** | Проверяет реальный UI через Playwright / браузер на ПК (`1440×900`) и телефоне (`390×844`) в обеих темах, кликает по вкладкам и модалкам, ловит ошибки консоли. | **Gemini Carbon (`Low` / `Medium`)** | `playwright-visual-verify`, `web-design-guidelines` |
-| **7. Код-ревьюер** | Независимый агент со «свежим взглядом» проверяет `git diff` строго по урокам БД Графа знаний и `role_briefs.md` до выкатки на прод. | **Gemini Neon (`Medium` / `High`)** | `traffichub-cascade-learn`, `lean-build` |
-| **8. Релиз-инженер (Доктор)** | Гоняет `harness.py check` → `deploy-ui` / `deploy-backend` → `doctor`, запускает каскадное обучение `harness.py learn` и синхронизирует с GitHub + Obsidian `База знаний`. | **Gemini Carbon (`Low`)** / **Gemini Hydrogen (`Medium`)** | `traffichub-cascade-learn`, `focusgroup-deploy-safe`, `karpathy-obsidian-wiki` |
+| **1. Оркестратор** | Принимает задачу, запрашивает контекст из БД Графа знаний (`kg-context`), делит план на шаги, раздаёт субагентам их каскадные брифы из `role_briefs.md` и держит ответы без воды. | **Orchestrator (Carbon)** / **Gemini Carbon (`Medium`)**<br>*(тяжёлая архитектура — **Orchestrator (Neon)**)* | `traffichub-orchestrator`, `caveman`, `caveman-compress`, `token-saver`, `run-workflow` |
+| **2. Разведчик кода и логов** | Мгновенно ищет по большим файлам (`app.js`, `server.py`, `vbiv_bot.py`), снимает логи `DE`/`RU` и считает выгрузки кандидатов/TG, возвращая ультра-сжатую сводку. | **Gemini Hydrogen (`Low` / `Medium`)** / **Gemini Helium** | `caveman`, `token-saver`, `telegram-list-counts` |
+| **3. Инструментальный Ресёрчер** | Ищет и сравнивает лучшие библиотеки, внешние API, LLM-модели, конкурентов (как Lead Studio / Telos) и паттерны под задачу, записывает вердикт в **Радар инструментов** (`tool-add`). | **Gemini Carbon (`Medium`)** / **Gemini Neon (`Medium`)** | `traffichub-tool-research`, `competitor-profiling`, `caveman`, `token-saver` |
+| **4. Бэкенд-дебаггер** | Чинит сложные баги Python, PostgreSQL, Redis, Telethon, Playwright, пишет платформы автозаполнения офферов и связку `DE ↔ RU`. | **Gemini Neon (`High`)**<br>*(резерв: **Claude Opus 5.5 / 5.6**)* | `lean-build`, `best-practices`, `focusgroup-legal-contracts`, `traffichub-cascade-learn`, `caveman` |
+| **5. UI/UX Инженер** | Верстает и полирует дашборд (`dashboard/app.js`, `style.css`), лендинг (`landing-*.css/js`) и кабинет FocusGroup: дизайн, микро-анимации, бренд-SVG, скорость, конверсия и копирайтинг. | **Gemini Carbon (`Medium` / `High`)**<br>*(резерв: **Claude Sonnet 5.5 / 5.6**)* | `impeccable`, `ui-ux-pro-max`, `frontend-design`, `make-interfaces-feel-better`, `design-dna`, `traffichub-brand-svg`, `performance`, `core-web-vitals`, `cro`, `copywriting`, `copy-editing`, `seo`, `offers` |
+| **6. Визуальный инспектор (Вьювер)** | Проверяет реальный UI через Playwright на ПК (`1440×900`) и телефоне (`390×844`) в обеих темах, гоняет аудит качества, доступности и Core Web Vitals, ловит ошибки консоли. | **Gemini Carbon (`Low` / `Medium`)** | `playwright-visual-verify`, `playwright`, `web-quality-audit`, `web-design-guidelines`, `accessibility`, `core-web-vitals`, `caveman` |
+| **7. Код-ревьюер** | Независимый агент со «свежим взглядом» проводит полный аудит `git diff` и репо на баги, безопасность, потерю данных и регрессии по БД Графа знаний. | **Gemini Neon (`Medium` / `High`)** | `traffichub-project-audit`, `best-practices`, `traffichub-cascade-learn`, `lean-build`, `caveman` |
+| **8. Релиз-инженер (Доктор)** | Гоняет `harness.py check` → `deploy-*` → `doctor`, безопасно чистит прод-серверы и GitHub, сжимает память, запускает `learn` и синхронизирует Obsidian `База знаний`. | **Gemini Carbon (`Low`)** / **Gemini Hydrogen (`Medium`)** | `traffichub-cascade-learn`, `traffichub-server-cleanup`, `github-repair-and-cleanup`, `focusgroup-deploy-safe`, `karpathy-obsidian-wiki`, `karpathy-llm-wiki`, `caveman-compress` |
 
 ---
 
@@ -122,17 +122,17 @@ flowchart LR
 
 # Каскадные брифы ролей (автогенерация из БД Графа знаний)
 
-> Обновлено: `2026-12-25 13:21:48` · Уроков в графе: **8** · Инструментов в радаре: **9**
+> Обновлено: `2026-12-25 14:48:08` · Уроков в графе: **8** · Инструментов в радаре: **9**
 > Оркестратор передаёт соответствующий блок субагенту при запуске, чтобы знания передавались каскадом.
 
 ## Оркестратор (Главный координатор) (`orchestrator`)
-- **Обязательные скиллы:** `traffichub-orchestrator`, `run-workflow`, `token-saver`
+- **Обязательные скиллы:** `traffichub-orchestrator`, `caveman`, `caveman-compress`, `token-saver`, `run-workflow`
 
 ## Разведчик кода и Инструментальный Ресёрчер (`researcher`)
-- **Обязательные скиллы:** `traffichub-tool-research`, `token-saver`
+- **Обязательные скиллы:** `traffichub-tool-research`, `competitor-profiling`, `caveman`, `token-saver`, `telegram-list-counts`
 
 ## Бэкенд-дебаггер (API, БД, Воркеры DE/RU) (`backend`)
-- **Обязательные скиллы:** `lean-build`, `focusgroup-legal-contracts`, `traffichub-cascade-learn`
+- **Обязательные скиллы:** `lean-build`, `best-practices`, `focusgroup-legal-contracts`, `traffichub-cascade-learn`, `caveman`
 - **Накопленные правила (каскадная память):**
   - 🛑 **[autolead_leads] Формат дат collected_at в autolead_leads:** Поле collected_at — TEXT 'YYYY-MM-DD HH:MM:SS' (МСК), а не TIMESTAMPTZ. Никогда не сравнивай с ISO 'T'; используй SUBSTRING(collected_at, 1, 10) >= %s.
   - 🛑 **[ru-offer-worker] На RU-воркере нет DATABASE_URL:** В коде vbiv_bot.py, rabota_api.py и платформах офферов нельзя вызывать load_config() из БД без аргументов — всегда передавай явный словарь config.
@@ -140,16 +140,16 @@ flowchart LR
   - ℹ️ **[focusgroup-offer] Метод платформы автозаполнения — fill():** Класс платформы обязан наследовать BasePlatform и реализовывать метод fill(self) -> FillResult (не fill_form). Код 409 от FocusGroup возвращать как FillResult.duplicate().
 
 ## UI/UX Инженер (Дашборд и Лендинг) (`ui`)
-- **Обязательные скиллы:** `impeccable`, `frontend-design`, `web-design-guidelines`
+- **Обязательные скиллы:** `impeccable`, `ui-ux-pro-max`, `frontend-design`, `make-interfaces-feel-better`, `design-dna`, `traffichub-brand-svg`, `performance`, `core-web-vitals`, `cro`, `copywriting`, `copy-editing`, `seo`, `offers`
 - **Накопленные правила (каскадная память):**
   - ⚠️ **[landing-ui] Запрет content-visibility и ретроактивного scroll-reveal на лендинге:** content-visibility: auto (640px) и IntersectionObserver с откатом opacity/translate вызывают рывки скролла на ПК и телефоне. Фиксируй height у живых виджетов и избегай backdrop-filter на шапке.
   - ℹ️ **[dashboard-ui] Гонка поллинга и клика по фильтру дат:** При ручном переключении дат/периодов передавай force=true (как в loadVacancies), чтобы 750мс поллинг не блокировал запрос.
 
 ## Визуальный инспектор / Вьювер (QA ПК + Телефон) (`viewer`)
-- **Обязательные скиллы:** `playwright-visual-verify`, `web-design-guidelines`
+- **Обязательные скиллы:** `playwright-visual-verify`, `playwright`, `web-quality-audit`, `web-design-guidelines`, `accessibility`, `core-web-vitals`, `caveman`
 
 ## Код-ревьюер (Проверка git diff перед продом) (`reviewer`)
-- **Обязательные скиллы:** `traffichub-cascade-learn`, `lean-build`
+- **Обязательные скиллы:** `traffichub-project-audit`, `best-practices`, `traffichub-cascade-learn`, `lean-build`, `caveman`
 - **Накопленные правила (каскадная память):**
   - 🛑 **[autolead_leads] Формат дат collected_at в autolead_leads:** Поле collected_at — TEXT 'YYYY-MM-DD HH:MM:SS' (МСК), а не TIMESTAMPTZ. Никогда не сравнивай с ISO 'T'; используй SUBSTRING(collected_at, 1, 10) >= %s.
   - 🛑 **[ru-offer-worker] На RU-воркере нет DATABASE_URL:** В коде vbiv_bot.py, rabota_api.py и платформах офферов нельзя вызывать load_config() из БД без аргументов — всегда передавай явный словарь config.
@@ -161,7 +161,7 @@ flowchart LR
   - 🛑 **[main-de] Запрет сырых CRLF-скриптов через PowerShell в SSH:** Никогда не передавай многострочный Windows CRLF в ssh bash -s. Используй только scripts/harness.py (принудительный LF и tar-поток для RU) и docker exec -i.
 
 ## Релиз-инженер / Доктор (Деплой и Память) (`doctor`)
-- **Обязательные скиллы:** `traffichub-cascade-learn`, `focusgroup-deploy-safe`, `karpathy-obsidian-wiki`
+- **Обязательные скиллы:** `traffichub-cascade-learn`, `traffichub-server-cleanup`, `github-repair-and-cleanup`, `focusgroup-deploy-safe`, `karpathy-obsidian-wiki`, `karpathy-llm-wiki`, `caveman-compress`
 - **Накопленные правила (каскадная память):**
   - ⚠️ **[traffichub-app] Симлинк /dashboard внутри traffichub_app:** DASHBOARD_DIR указывает на /dashboard. При выкатке UI всегда поддерживай симлинк /dashboard -> /app/dashboard и используй harness.py deploy-ui.
   - 🛑 **[main-de] Запрет сырых CRLF-скриптов через PowerShell в SSH:** Никогда не передавай многострочный Windows CRLF в ssh bash -s. Используй только scripts/harness.py (принудительный LF и tar-поток для RU) и docker exec -i.
